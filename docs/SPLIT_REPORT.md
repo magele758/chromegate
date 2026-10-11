@@ -118,4 +118,7 @@ Agent 路由正则里仍有「同传」一词，只用来决定要不要打开 `
 
 ## 提交
 
-本地 main，无 remote，未推送。提交 hash 见下一笔只改本段的提交说明；代码提交在其父提交。
+本地 main，无 remote，未推送。
+
+- 代码与本报告：`7162c5d9d5629b6d0d5fbfdd60babc99206475da`
+- 上一版网关树：标签 `gateway-only-v0` = `ede887ce17abb93e6cd0dd2c715b98b8859efe13`
