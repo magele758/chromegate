@@ -8,7 +8,7 @@ lei 已确认两版都留。完整版继续留在本仓库；网关版是从本�
 
 | 版本 | 路径 | HEAD |
 | --- | --- | --- |
-| 完整版 ChromeGate | `/Users/example/developer/self-test-grounding/chromegate` | 加入本文件之前是 `6e1d12476783bc8a1b11065ccf6369dc370fdb33`。本文件的提交见文末；最终 HEAD 是补上该 hash 的下一笔，不能写进自己里面 |
+| 完整版 ChromeGate | `/Users/example/developer/self-test-grounding/chromegate` | 本对照报告是 `12d566ce8397a5062a88005813466b20a243e651`。最终 HEAD 是文末那笔只补 hash 的提交，不能写进自己里面 |
 | 网关版 ChromeGate Gateway | `/Users/example/developer/self-test-grounding/chromegate-gateway` | `49cbb26b65d799d20a0800e86ae03b7ea7f3ca22` |
 
 网关版 `git status -sb` 为 `## main`，没有 upstream。`git remote -v` 为空。
@@ -193,4 +193,5 @@ token 前缀是故意留下的差异，这次没有把 `cgk_` 改掉。网关版
 
 - 网关版 HEAD：`49cbb26b65d799d20a0800e86ae03b7ea7f3ca22`（标签 `gateway-only-v0` = `ede887ce17abb93e6cd0dd2c715b98b8859efe13`，其上只有改名这一笔）
 - 完整版在加入本文件之前：`6e1d12476783bc8a1b11065ccf6369dc370fdb33`（功能提交 `7162c5d9d5629b6d0d5fbfdd60babc99206475da`）
-- 本对照报告：`PENDING`
+- 本对照报告：`12d566ce8397a5062a88005813466b20a243e651`
+- 完整版最终 HEAD 是补上这一行的下一笔。那一笔只改本段，hash 不能写进自己里面；以 `git rev-parse HEAD` 和回报为准
