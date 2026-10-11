@@ -1,0 +1,13 @@
+ChromeGate
+Copyright 2026 lei peng
+
+This product includes software developed as part of open-chrome-ai
+(PageLens 0.12.1), licensed under the Apache License, Version 2.0.
+
+ChromeGate keeps the PageLens capabilities except simultaneous
+interpretation and audio (dubbing, TTS, ASR, and audio-track
+transcription). Subtitle-based video summaries remain.
+
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0

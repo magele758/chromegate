@@ -1,6 +1,6 @@
 # ChromeGate 拆分报告（只剥离同声传译和音频）
 
-上一版只留网关、剥掉了 PageLens 的其余能力，已打本地标签 `gateway-only-v0`（`ede887ce17abb93e6cd0dd2c715b98b8859efe13`），没有合并回 main。本版以老仓库 `chrome-plugin-gemini` 的 `HEAD`（`4f319f5`，PageLens 0.12.1）完整归档为基础，只删同声传译和音频。
+上一版只留网关、剥掉了 PageLens 的其余能力，已打本地标签 `gateway-only-v0`（`3cc69f33b26d7441812267e9796277f21d14e161`），没有合并回 main。本版以老仓库 `chrome-plugin-gemini` 的 `HEAD`（`4f319f5`，PageLens 0.12.1）完整归档为基础，只删同声传译和音频。
 
 `gateway-only-v0` 里的 verify MVP 没有加回来。它是按精简网关重写的调用路径做的，合进来会改变保留功能的行为。
 
@@ -120,5 +120,5 @@ Agent 路由正则里仍有「同传」一词，只用来决定要不要打开 `
 
 本地 main，无 remote，未推送。
 
-- 代码与本报告：`7162c5d9d5629b6d0d5fbfdd60babc99206475da`
-- 上一版网关树：标签 `gateway-only-v0` = `ede887ce17abb93e6cd0dd2c715b98b8859efe13`
+- 代码与本报告：`4fdc962696474bc9fef607d61d096877d0cff54c`
+- 上一版网关树：标签 `gateway-only-v0` = `3cc69f33b26d7441812267e9796277f21d14e161`

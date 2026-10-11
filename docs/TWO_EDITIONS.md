@@ -2,14 +2,14 @@
 
 lei 已确认两版都留。完整版继续留在本仓库；网关版是从本地标签 `gateway-only-v0` 克隆出去的独立目录，功能与该标签相同，只改了会和完整版抢目录、host、socket、存储的名字。
 
-两边都是本地 `main`，没有 remote，没有推送。没有在真实 Chrome 里加载，没有注册 Native Messaging，没有写 `~/.pagelens/`、`~/.chromegate/`、`~/.chromegate-gw/`，也没有改 MCP 配置。
+两边都以本地 `main` 准备首次公开。没有在真实 Chrome 里加载，没有注册 Native Messaging，没有写 `~/.pagelens/`、`~/.chromegate/`、`~/.chromegate-gw/`，也没有改 MCP 配置。
 
 ## 目录和 HEAD
 
 | 版本 | 路径 | HEAD |
 | --- | --- | --- |
-| 完整版 ChromeGate | `/Users/example/developer/self-test-grounding/chromegate` | 本对照报告是 `12d566ce8397a5062a88005813466b20a243e651`。最终 HEAD 是文末那笔只补 hash 的提交，不能写进自己里面 |
-| 网关版 ChromeGate Gateway | `/Users/example/developer/self-test-grounding/chromegate-gateway` | `49cbb26b65d799d20a0800e86ae03b7ea7f3ca22` |
+| 完整版 ChromeGate | `/Users/example/developer/self-test-grounding/chromegate` | 功能提交 `4fdc962696474bc9fef607d61d096877d0cff54c`。公开的 main 还包含本文件，hash 见文末说明 |
+| 网关版 ChromeGate Gateway | `/Users/example/developer/self-test-grounding/chromegate-gateway` | `979e0385d93601c19769389ef75e5a3bc101288b` |
 
 网关版 `git status -sb` 为 `## main`，没有 upstream。`git remote -v` 为空。
 
@@ -22,9 +22,9 @@ git clone ~/developer/self-test-grounding/chromegate chromegate-gateway && git c
 git remote remove origin
 ```
 
-`git clone` 已经建好名为 `main` 的分支（当时指向完整版 `6e1d124`），所以 `git checkout -b main gateway-only-v0` 失败：`fatal: a branch named 'main' already exists`。实际执行的是 `git checkout -B main gateway-only-v0`，把已有 `main` 指到标签 `gateway-only-v0`（`ede887ce17abb93e6cd0dd2c715b98b8859efe13`），然后 `git remote remove origin`。
+`git clone` 已经建好名为 `main` 的分支（当时指向完整版 `f4f8a63`），所以 `git checkout -b main gateway-only-v0` 失败：`fatal: a branch named 'main' already exists`。实际执行的是 `git checkout -B main gateway-only-v0`，把已有 `main` 指到标签 `gateway-only-v0`（`3cc69f33b26d7441812267e9796277f21d14e161`），然后 `git remote remove origin`。
 
-其后只做改名，没有改网关行为。改名提交就是上表的 `49cbb26`。
+其后只做改名，没有改网关行为。改名提交是 `09cabc2a478093ecc5a6969d03b8a9ed5ec4281c`。再往后一笔只在 LICENSE 注明源自 open-chrome-ai，公开的 main 是上表的 `979e0385`。
 
 ## 身份
 
@@ -58,11 +58,11 @@ token 前缀是故意留下的差异，这次没有把 `cgk_` 改掉。网关版
 
 不在 `npm test` 里、老仓库同样不在该 runner 里的 `native/test_host.mjs` 和 `native/test_gateway.mjs` 单独跑过，均为 PASS。
 
-本对照只加这份文档，测试代码自功能提交 `7162c5d9d5629b6d0d5fbfdd60babc99206475da` 起没有再改，所以没有重跑这套。没有在老仓库跑测试（那边的 `npm test` 会写 `extension/vendor`）。
+测试代码自功能提交 `4fdc962696474bc9fef607d61d096877d0cff54c` 起没有再改行为；公开前因为改写历史（测试夹具里的本机用户目录换成了 `/Users/example`）又跑了一遍 `npm test`，仍是 **66 passed, 0 failed**。`native/test_host.mjs` 和 `native/test_gateway.mjs` 也再跑过，均为 PASS。没有在老仓库跑测试（那边的 `npm test` 会写 `extension/vendor`）。
 
 ### 网关版
 
-在与 HEAD `49cbb26` 相同的工作树上执行 `npm test`（`node scripts/run-tests.mjs`，只收录 `test/test_*.mjs`）：
+在公开的 main `979e0385d93601c19769389ef75e5a3bc101288b` 上执行 `npm test`（`node scripts/run-tests.mjs`，只收录 `test/test_*.mjs`）：
 
 ```
   RUN   test_auth_scope ... PASS
@@ -189,9 +189,9 @@ token 前缀是故意留下的差异，这次没有把 `cgk_` 改掉。网关版
 
 ## 提交
 
-两边都是本地 `main`，无 remote，未推送。
+首次公开前改写了尚未推送的本地历史，把文档和测试夹具里的本机用户目录换成 `/Users/example`。下面的 hash 都是改写之后的。
 
-- 网关版 HEAD：`49cbb26b65d799d20a0800e86ae03b7ea7f3ca22`（标签 `gateway-only-v0` = `ede887ce17abb93e6cd0dd2c715b98b8859efe13`，其上只有改名这一笔）
-- 完整版在加入本文件之前：`6e1d12476783bc8a1b11065ccf6369dc370fdb33`（功能提交 `7162c5d9d5629b6d0d5fbfdd60babc99206475da`）
-- 本对照报告：`12d566ce8397a5062a88005813466b20a243e651`
-- 完整版最终 HEAD 是补上这一行的下一笔。那一笔只改本段，hash 不能写进自己里面；以 `git rev-parse HEAD` 和回报为准
+- 网关版 main：`979e0385d93601c19769389ef75e5a3bc101288b`（改名 `09cabc2a478093ecc5a6969d03b8a9ed5ec4281c`；标签 `gateway-only-v0` = `3cc69f33b26d7441812267e9796277f21d14e161`）
+- 完整版功能提交：`4fdc962696474bc9fef607d61d096877d0cff54c`
+- 完整版本对照报告：`b536d982d603a51040fa573aaf92cf1c402b28bb`；补上该 hash 的下一笔是 `1bd0ed2a0c7f0016459204a1bbea72974fd33d90`
+- 完整版注明 open-chrome-ai 来源、并改写上述 hash 的提交包含本段。它不能把自身 hash 写进来；公开的 main 以 GitHub 上的 `main` 为准
