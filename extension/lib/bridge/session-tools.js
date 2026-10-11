@@ -42,7 +42,7 @@ export const SESSION_META_TOOLS = Object.freeze([
   {
     name: "tab_claim",
     description:
-      "独占一个标签：其他 Agent 在它上面调用点击/输入/导航/JS 等会得到 TAB_LEASED（只读工具不受影响）。会话断开或标签关闭时自动释放；本会话 navigate 新开的标签自动归本会话。",
+      "独占一个标签：其他 Agent 在它上面调用点击/输入/导航/JS 等会得到 TAB_LEASED（只读工具不受影响）。会话断开或标签关闭时自动释放；本会话 open_tab 打开的标签自动归本会话。",
     focus: "none",
     needsTab: false,
     parameters: metaParams({ tabId: { type: "integer" } }, ["tabId"]),

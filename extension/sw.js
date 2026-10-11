@@ -1,64 +1,97 @@
+import { applyOptionalLocalSettings } from "./lib/storage.js";
 import { installBridge } from "./lib/bridge/index.js";
+import {
+  syncAgentInboxAlarm,
+  wireAgentInboxAlarm,
+  pollAgentInboxOnce,
+  completeAgentPrompt,
+} from "./lib/agent/inbox.js";
+import { installInboxConfirm } from "./lib/agent/inbox-confirm.js";
+import { installDelegate } from "./lib/agent/delegate-sw.js";
 import { installAgentGateway } from "./lib/bridge/gateway.js";
-import { scopesForNewToken, normalizeTokenOrigins } from "./lib/bridge/auth.js";
-import { addAgentToken, listAgentTokens, revokeAgentToken } from "./lib/bridge/token-store.js";
-import { loadSettings, saveSettings } from "./lib/storage.js";
 
-const bridge = installBridge();
-installAgentGateway(bridge);
+applyOptionalLocalSettings().catch(() => {});
+installDelegate();
+installAgentGateway(installBridge());
+installInboxConfirm();
+wireAgentInboxAlarm();
+syncAgentInboxAlarm().catch(() => {});
+// Kick once shortly after SW starts so agents do not wait a full alarm period (no-op when disabled).
+setTimeout(() => {
+  pollAgentInboxOnce().catch(() => {});
+}, 1500);
 
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (sender?.id !== chrome.runtime.id) return false;
-  const type = String(msg?.type || "");
-  if (type === "cg.settings.get") {
-    loadSettings().then((settings) => sendResponse({ ok: true, settings })).catch((err) => sendResponse({ ok: false, error: err.message }));
+chrome.runtime.onInstalled.addListener(() => {
+  applyOptionalLocalSettings().catch(() => {});
+  syncAgentInboxAlarm().catch(() => {});
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "chromegate-ask-selection",
+      title: "用 ChromeGate 问选区",
+      contexts: ["selection"],
+    });
+    chrome.contextMenus.create({
+      id: "chromegate-clip",
+      title: "剪藏到 ChromeGate 智库",
+      contexts: ["page", "selection"],
+    });
+  });
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  applyOptionalLocalSettings().catch(() => {});
+  syncAgentInboxAlarm().catch(() => {});
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === "pl.agentInbox.poll") {
+    pollAgentInboxOnce()
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
   }
-  if (type === "cg.settings.set") {
-    saveSettings(msg.settings || {})
-      .then((settings) => sendResponse({ ok: true, settings }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
-  if (type === "cg.tokens.list") {
-    listAgentTokens().then((tokens) => sendResponse({ ok: true, tokens })).catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
-  if (type === "cg.tokens.create") {
-    const origins = normalizeTokenOrigins(msg.origins);
-    if (!origins.length) {
-      sendResponse({ ok: false, error: "至少填写一个 origin。" });
-      return false;
-    }
-    addAgentToken({
-      name: msg.name,
-      scopes: scopesForNewToken(msg.scopes),
-      origins,
-      expiresAt: Number.isFinite(Number(msg.expiresAt)) ? Number(msg.expiresAt) : null,
-    })
-      .then((created) => sendResponse({ ok: true, token: created.token, info: created.info }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
-  if (type === "cg.tokens.revoke") {
-    revokeAgentToken(String(msg.id || ""))
-      .then(() => sendResponse({ ok: true }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
-  if (type === "cg.approvals.list") {
-    bridge.approvals
-      .list({ status: "pending" })
-      .then((entries) => sendResponse({ ok: true, entries }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
-    return true;
-  }
-  if (type === "cg.approvals.resolve") {
-    bridge.approvals
-      .resolve(String(msg.id || ""), msg.allow === true)
-      .then((entry) => sendResponse({ ok: true, entry }))
-      .catch((err) => sendResponse({ ok: false, error: err.message }));
+  if (msg?.type === "pl.agentPrompt.done") {
+    if (_sender?.id !== chrome.runtime.id) return false;
+    completeAgentPrompt(msg)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
     return true;
   }
   return false;
+});
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (!tab?.id) return;
+  if (info.menuItemId === "chromegate-clip") {
+    const text = (info.selectionText || "").trim();
+    await chrome.storage.session.set({
+      pendingClip: {
+        text,
+        title: tab.title || "",
+        url: tab.url || "",
+      },
+      pendingTabId: tab.id,
+    });
+  } else if (info.menuItemId === "chromegate-ask-selection") {
+    const text = (info.selectionText || "").trim();
+    if (!text) return;
+    await chrome.storage.session.set({
+      pendingSelection: text,
+      pendingTabId: tab.id,
+    });
+  } else {
+    return;
+  }
+
+  try {
+    await chrome.sidePanel.open({ tabId: tab.id });
+  } catch {
+    try {
+      await chrome.sidePanel.open({ windowId: tab.windowId });
+    } catch {
+      /* side panel API 需要用户手势；右键菜单算手势，失败就只写入 pending */
+    }
+  }
 });

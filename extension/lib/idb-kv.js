@@ -1,5 +1,5 @@
 /**
- * Large-document KV for the audit log.
+ * Large-document KV. Separate from chromegate-fs (library handle) and TTS refs.
  * Missing IndexedDB: get → undefined, set → false, delete → no-op. Never throws.
  */
 

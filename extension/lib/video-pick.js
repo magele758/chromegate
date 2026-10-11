@@ -1,0 +1,279 @@
+/**
+ * Self-contained. Injected via executeScript — no module locals / imports.
+ * cmd: list | pick | state | control | seek | select
+ */
+export function plVideo(cmd, arg) {
+  const KEY = "__cgVideoIndex";
+  const o = arg && typeof arg === "object" ? arg : {};
+
+  const visible = (el) => {
+    if (!el) return false;
+    const w = el.offsetWidth || 0;
+    const h = el.offsetHeight || 0;
+    if (el.tagName === "AUDIO") return Number.isFinite(el.duration) && el.duration > 0;
+    return w >= 80 && h >= 45;
+  };
+
+  const nodes = () =>
+    [...document.querySelectorAll("video, audio")].filter(visible);
+
+  const snapshot = (el, i, total) => {
+    if (!el) return null;
+    const w = el.offsetWidth || 0;
+    const h = el.offsetHeight || 0;
+    const cls = String(el.className || "");
+    const dur = Number.isFinite(el.duration) ? el.duration : 0;
+    return {
+      i,
+      total,
+      tag: el.tagName.toLowerCase(),
+      width: el.videoWidth || w,
+      height: el.videoHeight || h,
+      boxW: w,
+      boxH: h,
+      duration: dur,
+      currentTime: el.currentTime || 0,
+      paused: Boolean(el.paused),
+      ended: Boolean(el.ended),
+      playbackRate: el.playbackRate || 1,
+      muted: Boolean(el.muted),
+      readyState: el.readyState || 0,
+      main: /html5-main-video|video-stream/.test(cls) || Boolean(el.closest("#movie_player")),
+      label: dur
+        ? `${Math.round(w)}×${Math.round(h)} · ${Math.round(dur)}s${el.paused ? "" : " · 播放中"}`
+        : `${Math.round(w)}×${Math.round(h)}`,
+    };
+  };
+
+  const score = (el) => {
+    const w = el.offsetWidth || 0;
+    const h = el.offsetHeight || 0;
+    const area = w * h;
+    const cls = String(el.className || "");
+    const dur = Number.isFinite(el.duration) ? el.duration : 0;
+    let s = Math.min(area / 800, 500);
+    if (/html5-main-video/.test(cls)) s += 900;
+    if (/video-stream/.test(cls)) s += 200;
+    if (el.closest("#movie_player, .html5-video-player, .bpx-player-container, .bilibili-player, .xgplayer, .jwplayer")) {
+      s += 250;
+    }
+    if (!el.paused && !el.ended) s += 320;
+    if ((el.currentTime || 0) > 0.4) s += 120;
+    if (dur >= 8) s += 80;
+    if (dur >= 60) s += 70;
+    if ((el.readyState || 0) >= 2) s += 40;
+    const st = window.getComputedStyle(el);
+    if (st.display === "none" || st.visibility === "hidden" || st.opacity === "0") s -= 700;
+    if (area < 160 * 90) s -= 450;
+    if (el.tagName === "AUDIO") s -= 60;
+    return s;
+  };
+
+  const mark = (el) => {
+    document.querySelectorAll("[data-chromegate-player]").forEach((n) => n.removeAttribute("data-chromegate-player"));
+    if (el) el.setAttribute("data-chromegate-player", "1");
+  };
+
+  const looksIdle = (el) => Boolean(el.paused || el.ended) && (el.currentTime || 0) < 1;
+
+  const pick = () => {
+    const all = nodes();
+    if (!all.length) return null;
+    if (Number.isInteger(o.index) && all[o.index]) {
+      globalThis[KEY] = o.index;
+      mark(all[o.index]);
+      return all[o.index];
+    }
+    const ranked = all.slice().sort((a, b) => score(b) - score(a));
+    const best = ranked[0];
+    const stored = globalThis[KEY];
+    const storedEl = Number.isInteger(stored) && all[stored] ? all[stored] : null;
+    const marked = all.find((el) => el.getAttribute("data-chromegate-player") === "1");
+    const sticky = storedEl || marked;
+    const staleSticky = Boolean(
+      sticky &&
+      best &&
+      sticky !== best &&
+      score(best) - score(sticky) > 80 &&
+      looksIdle(sticky) &&
+      ((!best.paused && !best.ended) || (best.currentTime || 0) > (sticky.currentTime || 0) + 2)
+    );
+    if (!o.fresh && sticky && !staleSticky) {
+      mark(sticky);
+      globalThis[KEY] = all.indexOf(sticky);
+      return sticky;
+    }
+    globalThis[KEY] = all.indexOf(best);
+    mark(best);
+    return best;
+  };
+
+  const playResult = (el) => {
+    if (o.fromStart && el.currentTime > 0.5) el.currentTime = 0;
+    if (el.muted && !globalThis.__cgSiMute) el.muted = false;
+    if (o.action === "pause") {
+      el.pause();
+      return { ok: Boolean(el.paused), paused: Boolean(el.paused), currentTime: el.currentTime, duration: el.duration };
+    }
+    const play = el.play?.();
+    if (play && typeof play.then === "function") {
+      return play
+        .then(() => ({
+          ok: true,
+          paused: el.paused,
+          currentTime: el.currentTime,
+          duration: el.duration,
+        }))
+        .catch((err) => ({
+          ok: false,
+          error: err?.message || String(err),
+          paused: el.paused,
+          currentTime: el.currentTime,
+          duration: el.duration,
+        }));
+    }
+    return { ok: true, paused: el.paused, currentTime: el.currentTime, duration: el.duration };
+  };
+
+  if (cmd === "list") {
+    const all = nodes();
+    return all.map((el, i) => snapshot(el, i, all.length));
+  }
+  if (cmd === "select") {
+    const all = nodes();
+    const i = Number(o.index);
+    if (!all[i]) return { ok: false, error: "no-video", count: all.length };
+    globalThis[KEY] = i;
+    mark(all[i]);
+    return { ok: true, video: snapshot(all[i], i, all.length), count: all.length };
+  }
+
+  const el = pick();
+  if (!el) return { ok: false, error: "no-video", count: 0 };
+
+  const all = nodes();
+  const idx = all.indexOf(el);
+  if (cmd === "pick" || cmd === "snapshot") {
+    return { ok: true, video: snapshot(el, idx, all.length), videos: all.map((n, i) => snapshot(n, i, all.length)) };
+  }
+  if (cmd === "watch") {
+    globalThis.__cgLiveWatch?.dispose();
+    const watch = { el, seekRevision: 0, pauseRevision: 0,
+      userPaused: Boolean(el.paused && !o.initiallyPlaying), ignoredPauses: 0, ignoredPlays: 0 };
+    const pause = () => {
+      if (watch.ignoredPauses) watch.ignoredPauses--;
+      else if (!el.ended) { watch.userPaused = true; watch.pauseRevision++; }
+    };
+    const play = () => { if (watch.ignoredPlays) watch.ignoredPlays--; else watch.userPaused = false; };
+    const seek = () => { watch.seekRevision++; };
+    el.addEventListener('pause', pause);
+    el.addEventListener('play', play);
+    el.addEventListener('seeking', seek);
+    watch.dispose = () => {
+      el.removeEventListener('pause', pause);
+      el.removeEventListener('play', play);
+      el.removeEventListener('seeking', seek);
+    };
+    globalThis.__cgLiveWatch = watch;
+    return { ok: true };
+  }
+  if (cmd === "unwatch") {
+    globalThis.__cgLiveWatch?.dispose();
+    delete globalThis.__cgLiveWatch;
+    return { ok: true };
+  }
+  if (cmd === "state") {
+    return {
+      ok: true,
+      currentTime: el.currentTime || 0,
+      duration: Number.isFinite(el.duration) ? el.duration : 0,
+      paused: Boolean(el.paused),
+      ended: Boolean(el.ended),
+      playbackRate: el.playbackRate || 1,
+      seeking: Boolean(el.seeking),
+      readyState: el.readyState || 0,
+      muted: Boolean(el.muted),
+      ...(globalThis.__cgLiveWatch?.el === el ? {
+        userPaused: globalThis.__cgLiveWatch.userPaused,
+        seekRevision: globalThis.__cgLiveWatch.seekRevision,
+        pauseRevision: globalThis.__cgLiveWatch.pauseRevision,
+      } : {}),
+      silenced: false,
+      index: idx,
+      count: all.length,
+    };
+  }
+  if (cmd === "control") {
+    const watch = globalThis.__cgLiveWatch;
+    if (o.system && watch?.el === el) {
+      if (o.action === 'pause' && !el.paused) watch.ignoredPauses++;
+      if (o.action === 'play' && el.paused) watch.ignoredPlays++;
+    }
+    return playResult(el);
+  }
+  if (cmd === "seek") {
+    if (o.paused) el.pause();
+    el.currentTime = Number(o.seconds) || 0;
+    const play = o.paused ? null : el.play?.();
+    if (play && typeof play.catch === "function") play.catch(() => {});
+    return { ok: true, currentTime: el.currentTime, duration: el.duration, index: idx, count: all.length };
+  }
+  if (cmd === "media") {
+    const src = el.currentSrc || el.src || "";
+    const seen = [src];
+    for (const node of document.querySelectorAll("video, audio, source")) {
+      const href = node.currentSrc || node.src;
+      if (href) seen.push(href);
+    }
+    try {
+      for (const entry of performance.getEntriesByType("resource")) {
+        if (entry.name) seen.push(entry.name);
+      }
+    } catch {
+      /* ignore */
+    }
+    const audioSrc = seen.find((href) =>
+      /video\.twimg\.com\/.*\/(?:aud|audio)\//i.test(href) ||
+      /video\.twimg\.com\/.*\/vid\/mp4a\//i.test(href)
+    ) || "";
+    return {
+      src,
+      audioSrc,
+      duration: Number.isFinite(el.duration) ? el.duration : null,
+      live: el.duration === Infinity,
+    };
+  }
+  return { ok: false, error: "unknown-cmd" };
+}
+
+/** Pure scoring for tests. Keep weights aligned with plVideo. */
+export function scoreVideoInfo(v) {
+  const area = (Number(v.boxW) || 0) * (Number(v.boxH) || 0);
+  let s = Math.min(area / 800, 500);
+  if (v.mainClass) s += 900;
+  if (v.streamClass) s += 200;
+  if (v.inPlayer) s += 250;
+  if (v.playing) s += 320;
+  if ((v.currentTime || 0) > 0.4) s += 120;
+  if ((v.duration || 0) >= 8) s += 80;
+  if ((v.duration || 0) >= 60) s += 70;
+  if ((v.readyState || 0) >= 2) s += 40;
+  if (v.hidden) s -= 700;
+  if (area && area < 160 * 90) s -= 450;
+  if (v.tag === "audio") s -= 60;
+  return s;
+}
+
+export function pickBestVideoIndex(infos) {
+  if (!infos?.length) return -1;
+  let best = 0;
+  let bestScore = -Infinity;
+  infos.forEach((v, i) => {
+    const s = scoreVideoInfo(v);
+    if (s > bestScore) {
+      bestScore = s;
+      best = i;
+    }
+  });
+  return best;
+}

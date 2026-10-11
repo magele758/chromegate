@@ -1,182 +1,121 @@
-# ChromeGate 拆分报告
+# ChromeGate 拆分报告（只剥离同声传译和音频）
 
-日期：2026-10-11  
-新目录：`/Users/example/developer/self-test-grounding/chromegate`（开始时不存在，本次新建）  
-来源：open-chrome-ai / PageLens v0.12.1（Apache-2.0，copyright 2026 lei peng）  
-老仓库：`/Users/example/developer/self-test-grounding/chrome-plugin-gemini` 只读。开始和结束时 `git status --short` 都只有 `?? yarn.lock`。没有切分支、没有提交、没有推送、没有 PR。  
-运行时目录：`~/.chromegate/`。没有读写 `~/.pagelens/`，没有向 Chrome 注册 Native Messaging host，没有改 Cursor / Claude / Codex 的 MCP 配置，没有在真实 Chrome 里加载扩展，没有上传商店。  
-本地 git：只在新目录 `git init` 并提交。没有 remote，没有 push。  
-首次提交（代码与本报告初稿）：`ab4c96158738bfa467bdbdfc96c2ce9bed9ba190`  
-补记提交只把上一行的占位换成这个 hash，见 `git log`。没有 remote。
+上一版只留网关、剥掉了 PageLens 的其余能力，已打本地标签 `gateway-only-v0`（`ede887ce17abb93e6cd0dd2c715b98b8859efe13`），没有合并回 main。本版以老仓库 `chrome-plugin-gemini` 的 `HEAD`（`4f319f5`，PageLens 0.12.1）完整归档为基础，只删同声传译和音频。
 
-## 复制了什么
+`gateway-only-v0` 里的 verify MVP 没有加回来。它是按精简网关重写的调用路径做的，合进来会改变保留功能的行为。
 
-用 `diff -q` 对照老仓库。下面这些是复制后保留的。
+老仓库只读。结束时 `git status --short` 仍只有 `?? yarn.lock`。没有写 `~/.pagelens/`、MCP 配置或 NativeMessagingHosts，没有在真实 Chrome 里安装，没有推送。
 
-原样复制：
+## 删除的文件和功能
 
-- `LICENSE`
-- `extension/icons/icon16.png`、`icon48.png`、`icon128.png`（仍是老占位图）
-- `extension/lib/bridge/protocol.js`
-- `extension/lib/bridge/token-store.js`
-- `extension/lib/bridge/jobs.js`
-- `extension/lib/agent/trust/approval-queue.js` → `extension/lib/trust/approval-queue.js`
+同声传译：
 
-复制后改过：
+- `extension/lib/interpret.js`、`interpret-*.js`、`planned-interpret.js`
+- `extension/sidepanel/interpret-client.js`
+- 侧栏「同声传译」「译」、原音开关、当前译文条，以及 `sw.js` 里的 `createInterpretRouter`
+- 文档 `docs/planned-interpret.md`、`docs/interpret-performance-review-2026-09-29.md`、`docs/interpret-semantic-translation-plan.md`
+- `extension/tools/test_interpret*`、`test_multi_interpret.mjs`、`test_playback_tab_switch.mjs`、`test_video_concurrency.mjs`、`live_interpret_e2e.mjs`、`eval_interpret_quality.mjs`、`fixtures/interpret-quality/`
 
-- `extension/lib/bridge/policy.js`：默认 origin 只留 `http://localhost:*` 和 `http://127.0.0.1:*`。去掉微信、知乎、B 站、小红书、抖音。
-- `extension/lib/bridge/auth.js`：前缀 `cgk_`。scope 只留五个页面/标签项。未传 scopes 时默认 `tabs:read` + `page:read`。
-- `extension/lib/bridge/audit.js`：注释改为 chromegate-data。
-- `extension/lib/bridge/leases.js`：租约范围是 `page:act`、`page:js`、`tabs:manage`。剪贴板工具列表为空。只有 `navigate` 且 `result.created` 才记新标签。
-- `extension/lib/bridge/events.js`：`agent_task.*` 不再要求 `agent:delegate`。下载事件仍要求 `downloads`，但没有 token 持有这个 scope，所以会被丢掉。
-- `extension/lib/idb-kv.js`：IndexedDB 名 `chromegate-data`。
-- `extension/lib/bridge/session-tools.js`：文案改为 navigate。
-- `native/gateway.mjs`：socket 改为 `~/.chromegate/bridge.sock`（可用 `CHROMEGATE_SOCKET`）。增加 `localCall()`，给 inbox 用，不另开 socket 客户端。
+音频 / 配音 / 语音识别实现：
 
-新写（不是整文件搬过来）：
+- `dub-cache.js`、`dub-sentences.js`、`dub-timeline.js`、`audio-composer.js`、`streaming-audio-player.js`、`tts.js`、`asr.js`、`speech-quality.js`、`subtitle-text.js`
+- `tab-audio.js`、`tab-audio-sw.js`、`tab-audio-record.js`、`downloaded-audio-source.js`、`offscreen-doc.js`
+- `extension/offscreen/audio.html`、`audio.js`（剪贴板 offscreen 保留）
+- `extension/sidepanel/compact-player.js`（纯享音频）
+- `tools/media_helper.py`、`yt_subtitle_dubber.py`、`audio_analysis.py`、`requirements-audio.txt`、`create_demo_media.py`、`diagnose_interpret_regressions.mjs`
+- `tools/test_media_helper.py`、`test_subtitle_metadata.py`、`test_yt_subtitle_dubber.py`、`test_audio_analysis.py`
+- `docs/advanced-asr-tts.md`
+- Agent 工具 `tts_speak`、`capture_voice_ref`
+- 测试 `test_dub_*`、`test_asr`、`test_tts`、`test_voice_*`、`test_speech_quality`、`test_page_audio`、`test_vad_slice`、`test_audio_composer`、`test_streaming_audio`、`test_full_audio_generation`、`test_downloaded_audio_source`、`test_capability_isolation`、`test_subtitle_voices`、`test_reference_recovery`、`test_pure_audio_isolation`
 
-- 扩展：`manifest.json`、`sw.js`、`popup/`、`lib/storage.js`、`lib/urls.js`、`lib/page-actions.js`、`lib/run-js.js`、`lib/observe.js`、`lib/browser-env.js`、`lib/native-host.js`、`lib/native-port.js`、`lib/bridge/index.js`、`lib/bridge/tools.js`、`lib/bridge/trust-guard.js`、`lib/bridge/gateway.js`、`lib/trust/irreversible.js`
-- 本机：`native/host.mjs`、`native/mcp.mjs`、`native/inbox.mjs`、`native/framing.mjs`、`native/verify.mjs`、`native/cli.mjs`
-- 场景：`scenarios/identity.json`、`stream-integrity.json`、`dialog-state.json`
-- 测试：`test/test_auth_scope.mjs`、`test_bridge.mjs`、`test_gateway.mjs`、`test_hygiene.mjs`、`test_inbox.mjs`、`test_page_actions.mjs`、`test_verify.mjs`、`test/helpers.mjs`、`scripts/run-tests.mjs`
-- 文档：`README.md`、`NOTICE`、`PERMISSIONS.md`、本文件
-- `package.json`、`package-lock.json`、`.gitignore`
+新增且只为字幕文稿服务的文件：`extension/lib/transcript-format.js`（从原 `asr.js` 抄出 `rollingDelta` / `collapseRollingCues` / `formatTranscript`，不含幻觉过滤）。
 
-老仓库里仍适用的契约（scope、origin、HITL 一次消费、租约、无 token 拒绝）在新测试里重写了。没有整份复制 `extension/tools/test_*.mjs`，因为那些文件 import 了已删除的模块。
+## 对照老仓库
 
-## 剥掉了什么
-
-没有复制，新仓库里这些路径不存在：
-
-- 同传 / 配音 / 语音：`interpret*`、`planned-interpret`、`dub-*`、`tts.js`、`asr`、`offscreen/`、`audio.*`、`tools/media_helper.py`
-- 翻译、读页问答、视频总结、剪藏
-- 公众号和多平台发布、侧栏聊天（`extension/sidepanel`）
-- JEV、Langfuse
-- 本机 Shell / 任意文件：`host:shell`、`host:fs`，以及老的 `native/pagelens-host.mjs`
-- `extension/lib/agent/tools.js`（1872 行那份，里面直接 import 语音模块）
-
-网关行为上还关掉了：
-
-- 无 token 的旧入口。`agentBridgeEnabled` 被强制为 false。没有 session token 的 hello 不暴露工具，call 返回 `UNAUTHORIZED`。
-- MCP `tools/list` 只返回扩展按 scope 过滤后的工具，并隐藏 `list_tools`。不再附加本机 shell/fs 工具。`--mcp` 缺少 token 时进程退出 1，不退回 shell。
-- host 拒绝 `exec`、`fs`、`shell`、`clipboard_write`。不 `import child_process`。
-- inbox 只在 `~/.chromegate/inbox|outbox` 搬 JSON。拒绝符号链接。outbox 不回写 token。
-
-## tts 依赖怎么解的
-
-老文件 `extension/lib/agent/tools.js` 第 6 行是：
-
-```js
-import { captureVoiceRefFromTab, synthesizeTts } from "../tts.js";
-```
-
-这份文件没有复制。新的页面工具在 `extension/lib/bridge/tools.js`，只 import `protocol.js`、`policy.js`、`urls.js`、`page-actions.js`。仓库里没有 `tts.js`。点击、输入、读 DOM 走 `page-actions.js` 里的固定函数；`run_js` 走 `run-js.js`。两边都不引用语音模块。
-
-## 权限与 token
-
-扩展 `manifest.json`（MV3，`minimum_chrome_version` 120）：
-
-| 种类 | 项 | 用途 |
+| 能力 | 状态 | 处理 |
 | --- | --- | --- |
-| 必需 | `storage` | token 哈希、网关开关、待确认队列。不明文存 token。 |
-| 必需 | `tabs` | `list_tabs`、`navigate` |
-| 必需 | `scripting` | 注入扩展自带的固定函数（读 DOM、点击、输入） |
-| 必需 | `debugger` | 截图、控制台、网络 / SSE、`run_js` 的 `Runtime.evaluate` |
-| 必需 | `nativeMessaging` | 连接 `com.chromegate.host` |
-| 必需 | `alarms` | Service Worker 回收后重连网关 |
-| host | `http://*/*`、`https://*/*` | 普通网页和 localhost。不含 `file://`、`chrome://` |
-| 可选 | `userScripts` | 仅当 CSP 挡住 `Runtime.evaluate` 时的 `run_js` 回退 |
+| 读页问答 | 保留 | 未改调用路径 |
+| 视频总结、字幕文稿 | 受影响 | 字幕分支保留。见下节 |
+| Agent 操作网页（点击、填写、CDP、run_js） | 保留 | 未改 |
+| 标签 / 书签 / 历史 | 保留 | 书签文件夹改为「ChromeGate 智库」，避免和 PageLens 写进同一个文件夹 |
+| 会话与导出 | 保留 | 笔记路径改为 `ChromeGate/sessions/`，存储键 `cg.sessions.*` |
+| 剪藏 | 保留 | 路径 `ChromeGate/clippings/`，键 `chromegate_clippings` |
+| 知识盘点 / 复盘 | 保留 | 路径 `ChromeGate/reviews/`，键 `chromegate_reviews` |
+| Skill | 保留 | IndexedDB `chromegate-skills-fs` |
+| 本机 Shell | 保留 | Host 文件仍是 `native/pagelens-host.mjs`，注册名改为 `com.chromegate.host`，包装脚本路径 `~/.chromegate/chromegate-host` |
+| 外部 Agent 网关（MCP / inbox / bridge） | 保留 | 目录 `~/.chromegate/`，socket `~/.chromegate/bridge.sock`，环境变量 `CHROMEGATE_SOCKET` / `CHROMEGATE_TOKEN` / `CHROMEGATE_MCP` / `CHROMEGATE_AGENT_NAME`，MCP 键 `chromegate`。token 前缀仍是 `plk_`。Service Worker 全局仍是 `__pl` |
+| 公众号与多平台发布 | 保留 | inbox 目录改到 `~/.chromegate/agent-inbox` |
+| JEV | 保留 | 连接探测句仍是 `PageLens connection test...`，避免改探测载荷 |
+| Automa / COSE | 保留 | 未改 |
+| 安全层（HITL、信任、权限申请） | 保留 | 只从清单里去掉音频权限 |
+| Langfuse | 保留 | 追踪名称改为 ChromeGate |
+| 侧栏聊天 | 保留 | 去掉同传/配音按钮和设置页音频分组 |
+| 不属于同传/音频的翻译（回答语言、文本模型） | 保留 | 未改 |
+| 同声传译 | 删除 | 按钮、路由、控制器、文档、测试都去掉 |
+| 配音、TTS、参考音色、纯享音频 | 删除 | 含 `tts_speak`、`capture_voice_ref` |
+| 下载音轨转写 / 跟随播放录音 | 删除 | 见下节降级 |
+| verify MVP | 不在本版 | 只在标签 `gateway-only-v0` |
 
-不申请：`sidePanel`、`tts`、`offscreen`、`cookies`、`downloads`、`history`、`bookmarks`、`clipboardRead`、`clipboardWrite`、`tabCapture`、`contextMenus`、`unlimitedStorage`、`webNavigation`。逐条说明在 `PERMISSIONS.md`。
+## 受影响功能怎么处理
 
-token scope（实际授权，比扩展权限更窄）：
+视频文稿：`acquireFullTranscript` 仍请求本机 `http://127.0.0.1:18789`。返回 `job.subtitles` 数组时走字幕，`source: 'subtitles'`。没有字幕数组（包括旧助手只给 `subtitle` 对象、或只有音轨分片）时抛出「当前视频没有可用字幕。下载音轨转写已移除……」，不下载音轨，不调用语音识别，不跟随播放录音。仓库不再附带 `media_helper.py`，也不会自动拉起它。若本机已经有 `health.service === 'pagelens-media'` 的服务，仍可以只提供字幕。这个服务名故意不改，以便已经在跑的兼容助手还能用。
 
-| scope | 工具 | 默认 |
+文稿格式化不再调用已删除的 `isWhisperHallucination`。普通 VTT 的滚动字幕折叠与原来一致；像 Whisper 幻觉的字幕句不会再被滤掉。
+
+视频选择器只 `chrome.tabs.update` 激活所选标签，不再后台开始同传。`isMediaPlaybackActive()` 恒为 false：切走标签不会再为同传/配音留后台会话。当前标签的总结和文稿仍走原来的 `mediaActionTab` / 字幕包。
+
+设置对象里的 `asr` / `tts` 字段仍会规范化，避免读到旧设置时崩溃；界面不再展示，也不会再去连 ASR/TTS。侧栏模型行不再显示 ASR/TTS。
+
+剪贴板：以前如果 offscreen 正开着 `audio.html` 就拒绝改写。音频文档已不存在，inbox 现在会关掉已有 offscreen 再打开 `offscreen/clipboard.html`。`clipboard-sw.js` 仍拒绝替换 URL 为 `offscreen/audio.html` 的文档，对应测试保持原断言。
+
+页面注入标记改为 `data-chromegate-player`、`data-chromegate-hl`，页面全局改为 `__cgVideoIndex`、`__cgLiveWatch`、`__cgSiMute`、`__chromegateSnap`，避免和同时安装的 PageLens 抢同一个页面。
+
+样式表里还留着未使用的 `.compact-player-bar` 规则，没有对应 DOM，不影响行为。设计文档（`docs/01`–`04`、侧栏改版说明）仍按上游 PageLens 记述同传，README 开头已写明那些安装步骤不要执行。
+
+Agent 路由正则里仍有「同传」一词，只用来决定要不要打开 `media_player` 工具域（字幕、总结、播放控制），不会启动同传。
+
+## 权限
+
+从 `manifest.json` 去掉只为音频/同传服务的权限：
+
+- 必需权限去掉 `tts`（`offscreen` 保留，剪贴板和 inbox 仍用）
+- 可选权限去掉 `tabCapture`
+
+其余安装权限和可选权限与老仓库相同。`optional-permissions.js` 的安装集、可选集和说明同步去掉这两项。
+
+## 共存改名
+
+| 项 | 老 PageLens | ChromeGate |
 | --- | --- | --- |
-| `tabs:read` | `list_tabs` | 开 |
-| `page:read` | `query_dom`、`screenshot`、`read_console`、`read_network` | 开 |
-| `tabs:manage` | `navigate` | 关 |
-| `page:act` | `click`、`type` | 关，必须显式勾选 |
-| `page:js` | `run_js` | 关，必须显式勾选 |
+| 扩展显示名 | PageLens | ChromeGate |
+| 运行时目录 | `~/.pagelens/` | `~/.chromegate/` |
+| Native host | `com.pagelens.host` | `com.chromegate.host` |
+| socket | `~/.pagelens/bridge.sock`，管道 `pagelens-bridge-*` | `~/.chromegate/bridge.sock`，管道 `chromegate-bridge-*` |
+| IndexedDB | `pagelens-data` / `pagelens-fs` / `pagelens-skills-fs` | `chromegate-data` / `chromegate-fs` / `chromegate-skills-fs` |
+| 存储键 | `pl.sessions.*`、`pl.asr.*`、`pl.debug.log`、`pl.art.*`、`pagelens_clippings`、`pagelens_reviews`、`pagelensNotes` | `cg.sessions.*`、`cg.asr.*`、`cg.debug.log`、`cg.art.*`、`chromegate_*` |
+| 字幕缓存 | `~/.cache/pagelens-docs` | `~/.cache/chromegate-docs` |
+| Obsidian 笔记 | `PageLens/sessions|clippings|reviews` | `ChromeGate/...` |
 
-未知 scope（含 `clipboard`、`cookies`、`host:shell`、`host:fs`）会被丢掉。只存 SHA-256。空 origin 匹配不到任何站。弹窗要求至少一个 origin。用户如果亲手输入 `*`，语法上仍接受，这是显式的宽范围，README 里标了风险。页面返回值带 `untrusted: true`，不能改 scope。密码框读 DOM 时不带 value，输入时不回显。
+没有改：`plk_` token、`__pl`、`pagelens-media` 健康检查名、源文件名 `native/pagelens-host.mjs`、PDF 夹具里的 “Hello PageLens”。没有执行 `native/install-native-host.mjs`。
 
-`run_js` 只调用 `chrome.debugger` 的 `Runtime.evaluate`，CSP 失败才走 `chrome.userScripts.execute`。扩展进程里没有 `eval`，也没有 `AsyncFunction`。
+## 测试和基线
 
-HITL：可见文案像发布 / 发送 / 提交 / 删除，或导航到结账 URL，返回 `CONFIRMATION_REQUIRED`。批准只消费一次。scope 检查在 HITL 和注入之前，只读 token 的点击不会注入。
+没有在老仓库跑测试（`npm test` 会写 `extension/vendor`）。基线是同一批仍适用的测试文件。
 
-## verify
+老仓库 `extension/tools/test_*.mjs` 105 个。删掉只覆盖同传/音频的 39 个后剩 66 个，`npm test` **66 passed, 0 failed**（约 28s）。另有不在 `npm test` 里、老仓库同样不在该 runner 里的 `native/test_host.mjs`、`native/test_gateway.mjs`，本目录单独跑过，均为 PASS。四个只测媒体助手/配音的 Python 测试随实现一起删除。
 
-`node native/cli.mjs verify scenario.json` 不调模型，经网关回放。
+为删除行为改过断言的测试：`test_full_transcript`（音轨分片改为拒绝并清理任务；字幕优先仍通过）、`test_tools`（不再包含 `tts_speak` / `capture_voice_ref`；离线转写仍匹配「完整媒体服务未启动」）、`test_optional_permissions`（清单不再含 `tts` / `tabCapture`）、`test_video_pick`（去掉静音/WebAudio 用例；补回 `window = globalThis`，否则 Node 里 `window.getComputedStyle` 会炸）。其余失败都来自共存改名后的路径和键名，已随实现一起改断言，不是功能回归。
 
-步骤白名单：`list_tabs`、`navigate`、`click`、`type`、`screenshot`、`query_dom`、`run_js`。  
-断言：`identity`、`stream_integrity`（DOM 与 SSE 计数相等且序号连续）、`dialog_state`、`dom_text`、`dom_attr`、`no_console_errors`、`network_count`、`screenshot`。断言只能调用只读观察工具。
-
-模板：
-
-- `scenarios/identity.json`：两个页面的用户 id 一致
-- `scenarios/stream-integrity.json`：流式序号
-- `scenarios/dialog-state.json`：弹窗开合（点击步骤需要 `page:act`）
-
-失败时写 markdown 证据包到 outbox（截图、console、网络摘要、DOM 片段），`healed` 恒为 false。断言失败后停止，不跑后续步骤，也不重试失败的写操作。证据采集是额外的只读调用，不是自愈。白名单外的步骤不调用网关；若指定了 outbox，仍写失败包。观察结果不跨步骤缓存。
-
-`mcp-config` 只打印片段，不写编辑器配置，不注册 host。
-
-## 测试
-
-在新目录执行 `npm install`（仅 devDependency `jsdom`）和 `npm test`。
-
-```
-7 passed, 0 failed
-```
-
-`test_auth_scope`、`test_bridge`、`test_gateway`、`test_hygiene`、`test_inbox`、`test_page_actions`、`test_verify`。  
-socket 和 inbox 都用临时目录。`defaultSocketPath` 的测试传入假 home，不创建 `~/.chromegate`。
+静态 import：`extension/` 下 680 处相对 `import`/`export from`，解析后没有指向已删文件。
 
 ## grep 证据
 
-在新目录、排除 `node_modules` 和 `.git`：
+在本目录排除 `node_modules`、`docs`、`*.md`、`extension/vendor` 后：
 
-```
-rg -n -i --glob '!node_modules/**' --glob '!.git/**' \
-  'interpret|planned-interpret|dub-|tts|asr|langfuse|jev|wechat|host:shell|host:fs|AsyncFunction|offscreen|media_helper|pagelens|PageLens|eval\(' .
-```
+- 没有 `createInterpretRouter`、`planned-interpret`、`lib/tts.js`、`lib/asr.js`、`tab-audio`、`media_helper.py` 的实现引用。
+- 仅剩：`test_tools.mjs` 断言工具名 **不**包含 `tts_speak` / `capture_voice_ref`；`test_clipboard_sw.mjs` 用 `offscreen/audio.html` 这个 URL 测「不要替换音频 offscreen」（文件本身已删）；`optional-permissions.js` 的注释说明这两项权限已去掉。
+- 磁盘上已没有 `interpret*.js`、`planned-interpret.js`、`dub-*`、`asr.js`、`tts.js`、`audio-composer.js`、`tab-audio*`、`offscreen/audio.*`、`media_helper.py`。
 
-写本报告之前的命中只有文档和卫生测试构造串，没有实现文件：
+## 提交
 
-- `NOTICE`、`README.md`：写明源自 PageLens，且不读写 `~/.pagelens/`
-- `PERMISSIONS.md`：列出明确不申请的 `tts`、`offscreen`，以及没有 `host:shell`
-- `test/test_hygiene.mjs`：用字符串拼接构造禁词，避免测试文件自身包含这些词；该测试扫描 `extension`、`native`、`test`、`scenarios`、`scripts`，跳过自身，结果为空
-
-`extension`、`native`、`scenarios`、`scripts` 以及除卫生测试外的测试里，没有 `tts.js` import，没有同传/配音实现。本报告为了说明剥掉了什么，会再次出现这些词；那是文档，不是代码。
-
-另一次确认：`extension/lib/agent/tools.js`、`tts.js`、`asr.js`、`tools/media_helper.py`、`extension/offscreen`、`extension/sidepanel`、`native/pagelens-host.mjs` 在新目录均为 ABSENT。
-
-## 遗留
-
-- 图标仍是 PageLens 占位 PNG。
-- 没有真实 Chrome 端到端测试（本次约束禁止加载扩展和注册 host）。
-- `userScriptWrapper` 把调用方源码插进包装字符串。源码若提前闭合包装，这条 CSP 回退会坏。主路径是 debugger，不走包装。
-- 复制来的 `events.js` 仍认识 `download.*` 和 `agent_task.*`，以及一段指向已删除 `delegate.js` 的注释。没有工具发出这些事件。
-- origin 语法仍接受用户显式输入的 `*`，以及 pattern 里的 `file://`。manifest 没有 `file://` host 权限，显式 `*` 能匹配任意 http/https。
-- inbox 轮询 2 秒，且只在 host 已连接、弹窗里打开 inbox 时运行。
-- 证据采集会多打几次只读调用。它不重试失败步骤，也不改页面。
-- `full` 预设包含 `page:js`。弹窗默认不勾选它。
-- 老的大测试文件没有原样搬过来。
-
-## lei 在真实 Chrome 里验证
-
-这些步骤本仓库没有替你做。
-
-1. `chrome://extensions` 打开开发者模式，加载已解压的扩展，目录选 `chromegate/extension`。抄下扩展 ID。
-2. 确认 `native/host.mjs` 可执行（仓库已带 shebang）。你自己写  
-   `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.chromegate.host.json`  
-   `name` 为 `com.chromegate.host`，`path` 指向 `native/host.mjs` 的绝对路径，`type` 为 `stdio`，`allowed_origins` 为 `chrome-extension://扩展ID/`。然后重新加载扩展。
-3. 打开弹窗，打开网关。新建只读 token（不要勾 `page:act` / `page:js`）。明文只显示一次，自己存到 `~/.chromegate/agents/<名字>.token`，权限 `0600`。
-4. `node native/cli.mjs mcp-config` 只打印。把片段自己贴进 Cursor / Claude Code / Codex。
-5. 用只读 token 调 `list_tabs`。再用它调 `click`，应被 scope 拒绝，页面不应被点到。
-6. 另建一个显式打开 `page:act` 的 token，origin 只填你控制的站。对删除类按钮点击应得到 `CONFIRMATION_REQUIRED`，在弹窗里允许一次后才能执行；再点一次应重新要求确认。
-7. `node native/cli.mjs verify scenarios/identity.json --dry-run`，然后带 `--token-file` 和 `--var base=...` 对你自己的本地页跑。`dialog-state.json` 需要 `page:act`。故意让断言失败时，应在 `~/.chromegate/outbox` 看到 markdown（和可能的 jpeg），并且后面的步骤不再执行。
-8. 确认运行时文件在 `~/.chromegate/`，`~/.pagelens/` 没有被这次使用碰到。
-9. 可选：弹窗打开 inbox 后，`node native/cli.mjs inbox enqueue` 只写 `~/.chromegate/`。网关连着时 host 才转发。
-10. `userScripts` 是可选权限，只给 CSP 回退。不授予它时，debugger 路径仍可用于没有拦住 `Runtime.evaluate` 的页面。被观察的标签上会出现 Chrome 调试提示条。
+本地 main，无 remote，未推送。提交 hash 见下一笔只改本段的提交说明；代码提交在其父提交。

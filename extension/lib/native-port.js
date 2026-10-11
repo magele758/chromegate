@@ -1,4 +1,14 @@
+/**
+ * 与 Native Host 的长连接（chrome.runtime.connectNative）。host 收到 broker.start 后在
+ * ~/.chromegate/bridge.sock 上监听，把外部 Agent 的调用以 bridge.call 转进来；端口断开 host 即退出。
+ * 打开的 native port 让 MV3 Service Worker 保持存活；断开后按指数退避重连。
+ * 一次性请求（ping / exec / fs）仍走 native-host.js 的 nativeSend。
+ * 事件：bridge.events 的推送出口接到当前 port（{type:"bridge.event", sessionId, event}）；
+ * host 报 bridge.session.closed 或 port 断开时清掉对应会话的订阅与标签租约。
+ */
+
 import { NATIVE_HOST_NAME, describeNativeError } from "./native-host.js";
+import { ensureOptionalAccess } from "./optional-permissions.js";
 import { errorResponse } from "./bridge/protocol.js";
 
 export const GATEWAY_PROTOCOL = 2;
@@ -15,12 +25,11 @@ export function createNativeGateway({
   lastError = () => globalThis.chrome?.runtime?.lastError?.message || "",
   onStatus = () => {},
   setTimer = (fn, ms) => setTimeout(fn, ms),
-  clearTimer = (timer) => clearTimeout(timer),
+  clearTimer = (t) => clearTimeout(t),
   now = () => Date.now(),
   extensionVersion = () => globalThis.chrome?.runtime?.getManifest?.().version ?? null,
   extensionId = () => globalThis.chrome?.runtime?.id ?? "",
   hostName = NATIVE_HOST_NAME,
-  inboxEnabled = async () => false,
 } = {}) {
   let port = null;
   let timer = null;
@@ -66,18 +75,18 @@ export function createNativeGateway({
     }
   }
 
-  function drop(current) {
-    if (port !== current) return;
+  function drop(p) {
+    if (port !== p) return;
     port = null;
     sessionsGone();
     try {
-      current.disconnect();
+      p.disconnect();
     } catch {
       /* already gone */
     }
   }
 
-  async function dispatch(current, msg) {
+  async function dispatch(p, msg) {
     let response;
     try {
       response = await bridge.call(msg.request, {
@@ -86,69 +95,86 @@ export function createNativeGateway({
     } catch (err) {
       response = errorResponse(msg.request?.id, err);
     }
-    if (port !== current) return;
+    if (port !== p) return;
     try {
-      current.postMessage({ type: "bridge.result", sessionId: msg.sessionId ?? null, callId: msg.callId ?? null, response });
+      p.postMessage({ type: "bridge.result", sessionId: msg.sessionId ?? null, callId: msg.callId ?? null, response });
     } catch {
       /* port closed while the call ran */
     }
   }
 
-  function handle(current, msg) {
-    if (port !== current || !msg || typeof msg !== "object") return;
+  function handle(p, msg) {
+    if (port !== p || !msg || typeof msg !== "object") return;
     if (msg.type === "broker.ready") {
       attempt = 0;
       setStatus({ state: "connected", socketPath: msg.socketPath || null, hostVersion: msg.version || null });
       return;
     }
     if (msg.type === "broker.error") {
-      drop(current);
+      drop(p);
       schedule(String(msg.error || "broker 启动失败"));
       return;
     }
     if (msg.type === "bridge.call") {
-      dispatch(current, msg);
+      dispatch(p, msg);
       return;
     }
     if (msg.type === "bridge.session.closed") {
       bridge?.closeSession?.(String(msg.sessionId || ""));
+      return;
     }
-  }
-
-  async function postStart(current) {
-    let inbox = false;
-    try {
-      inbox = (await inboxEnabled()) === true;
-    } catch {
-      inbox = false;
+    if (!msg.type && msg.ok === false && status.state === "connecting") {
+      drop(p);
+      schedule(`Native Host 不支持网关（${msg.error || "未知 op"}）：请更新仓库后重新运行 node native/install-native-host.mjs`);
     }
-    if (port !== current) return;
-    current.postMessage({ type: "broker.start", protocol: GATEWAY_PROTOCOL, extensionVersion: extensionVersion(), inbox });
   }
 
   function open() {
     if (!running || port) return;
-    let current;
+    const api = globalThis.chrome?.permissions;
+    if (typeof api?.contains !== "function") {
+      connectNow();
+      return;
+    }
+    ensureOptionalAccess({ permission: "nativeMessaging", interactive: false })
+      .then((gate) => {
+        if (!running || port) return;
+        if (!gate.granted && !gate.skipped && !gate.required) {
+          schedule(gate.message || "需要连接本机助手后才能打开外部 Agent 网关。");
+          return;
+        }
+        connectNow();
+      })
+      .catch((err) => {
+        if (!running || port) return;
+        schedule(err?.message || String(err));
+      });
+  }
+
+  function connectNow() {
+    let p;
     try {
-      current = connect(hostName);
+      p = connect(hostName);
     } catch (err) {
       schedule(describeNativeError(err, extensionId()));
       return;
     }
-    port = current;
+    port = p;
     setStatus({ state: "connecting" });
-    current.onMessage.addListener((msg) => handle(current, msg));
-    current.onDisconnect.addListener(() => {
+    p.onMessage.addListener((msg) => handle(p, msg));
+    p.onDisconnect.addListener(() => {
       const reason = lastError();
-      if (port !== current) return;
+      if (port !== p) return;
       port = null;
       sessionsGone();
       schedule(reason ? describeNativeError(new Error(reason), extensionId()) : "Native Host 已断开");
     });
-    postStart(current).catch((err) => {
-      drop(current);
+    try {
+      p.postMessage({ type: "broker.start", protocol: GATEWAY_PROTOCOL, extensionVersion: extensionVersion() });
+    } catch (err) {
+      drop(p);
       schedule(err?.message || String(err));
-    });
+    }
   }
 
   return {
@@ -165,19 +191,12 @@ export function createNativeGateway({
       if (port) drop(port);
       setStatus({ state: "stopped" });
     },
+    /** 立刻重试（不等退避），例如用户在设置页点了“重连”。 */
     kick() {
       if (!running || port) return;
       if (timer) clearTimer(timer);
       timer = null;
       open();
-    },
-    setInbox(enabled) {
-      if (!port || status.state !== "connected") return;
-      try {
-        port.postMessage({ type: "inbox.set", enabled: enabled === true });
-      } catch {
-        /* port closing */
-      }
     },
     isRunning: () => running,
     isConnected: () => Boolean(port) && status.state === "connected",

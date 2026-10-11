@@ -9,9 +9,9 @@
 
 import { BridgeError, ERROR_CODES } from "./protocol.js";
 
-export const LEASE_GUARDED_SCOPES = Object.freeze(["page:act", "page:js", "tabs:manage"]);
-export const CLIPBOARD_TOOLS = Object.freeze([]);
-export const TAB_OPENING_TOOLS = Object.freeze(["navigate"]);
+export const LEASE_GUARDED_SCOPES = Object.freeze(["page:act", "page:js", "tabs:manage", "upload"]);
+export const CLIPBOARD_TOOLS = Object.freeze(["paste_rich_trusted"]);
+export const TAB_OPENING_TOOLS = Object.freeze(["open_tab", "create_window"]);
 
 const GROUP_COLORS = ["blue", "purple", "cyan", "orange", "green", "pink", "yellow", "red"];
 
@@ -49,9 +49,9 @@ export function createKeyedQueue() {
   };
 }
 
-/** 从工具结果里找出新开的标签 id。已有标签上的 navigate 不算新开。 */
+/** 从工具结果里找出新开的标签 id（open_tab / create_window）。 */
 export function openedTabIds(toolName, result) {
-  if (!result?.created || !TAB_OPENING_TOOLS.includes(toolName)) return [];
+  if (!TAB_OPENING_TOOLS.includes(toolName) || !result) return [];
   if (Number.isInteger(result.tabId)) return [result.tabId];
   return (result.tabs || []).map((t) => t?.id).filter(Number.isInteger);
 }

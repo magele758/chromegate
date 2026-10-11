@@ -3,6 +3,11 @@
 export const DEFAULT_ALLOWED_ORIGINS = Object.freeze([
   "http://localhost:*",
   "http://127.0.0.1:*",
+  "https://mp.weixin.qq.com",
+  "https://zhuanlan.zhihu.com",
+  "https://member.bilibili.com",
+  "https://creator.xiaohongshu.com",
+  "https://creator.douyin.com",
 ]);
 
 const PATTERN = /^(https?|file):\/\/(\*\.)?([^/:*]*)(:(\*|\d+))?$/i;

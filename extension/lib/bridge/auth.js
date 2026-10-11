@@ -6,8 +6,8 @@
 import { BridgeError, ERROR_CODES } from "./protocol.js";
 import { isUrlAllowed, isValidOriginPattern } from "./policy.js";
 
-export const TOKEN_PREFIX = "cgk_";
-const TOKEN_RE = /^cgk_[A-Za-z0-9_-]{43}$/;
+export const TOKEN_PREFIX = "plk_";
+const TOKEN_RE = /^plk_[A-Za-z0-9_-]{43}$/;
 
 export const AGENT_SCOPES = Object.freeze([
   "tabs:read",
@@ -15,30 +15,40 @@ export const AGENT_SCOPES = Object.freeze([
   "page:read",
   "page:act",
   "page:js",
+  "clipboard",
+  "downloads",
+  "upload",
+  "cookies",
+  "settings:read",
+  "settings:write",
+  "agent:delegate",
+  "host:shell",
+  "host:fs",
 ]);
-
-/** 新建测试 / 默认 token 只用只读。page:act 与 page:js 必须显式勾选。 */
-export const DEFAULT_TOKEN_SCOPES = Object.freeze(["tabs:read", "page:read"]);
 
 export const SCOPE_LABELS = Object.freeze({
   "tabs:read": "列出标签",
-  "tabs:manage": "打开或导航标签",
-  "page:read": "读页面、截图、控制台与网络摘要",
-  "page:act": "点击与输入",
-  "page:js": "在页面执行受限 JS",
+  "tabs:manage": "打开/切换/导航标签",
+  "page:read": "读页面、截图",
+  "page:act": "点击、输入、粘贴",
+  "page:js": "在页面执行 JS",
+  clipboard: "写剪贴板",
+  downloads: "下载",
+  upload: "上传本机文件",
+  cookies: "读写 cookie（高危，仅完全权限预设）",
+  "settings:read": "读设置（非安全项）",
+  "settings:write": "改设置（非安全项）",
+  "agent:delegate": "委托扩展内 Agent",
+  "host:shell": "本机命令（MCP 垫片）",
+  "host:fs": "本机文件（MCP 垫片）",
 });
 
+/** agent:delegate 要等来源信任模型（P4）落地才开放，预设里都不含。cookies 只在 full 里。 */
 export const SCOPE_PRESETS = Object.freeze({
-  "read-only": DEFAULT_TOKEN_SCOPES,
-  operate: Object.freeze(["tabs:read", "tabs:manage", "page:read", "page:act"]),
-  full: Object.freeze([...AGENT_SCOPES]),
+  "read-only": Object.freeze(["tabs:read", "page:read"]),
+  operate: Object.freeze(["tabs:read", "tabs:manage", "page:read", "page:act", "clipboard"]),
+  full: Object.freeze(AGENT_SCOPES.filter((s) => s !== "agent:delegate")),
 });
-
-/** 未传 scopes 时用只读默认；传入的列表仍会丢掉未知项（包括已删除的高权限项）。 */
-export function scopesForNewToken(raw) {
-  if (raw == null) return [...DEFAULT_TOKEN_SCOPES];
-  return normalizeScopes(raw);
-}
 
 export const MAX_TOKEN_NAME = 40;
 
@@ -168,7 +178,7 @@ export async function verifyToken(records, token, now = Date.now()) {
   const plain = String(token || "");
   if (!plain) {
     throw new BridgeError(ERROR_CODES.UNAUTHORIZED, "缺少 token。", {
-      hint: "在 ChromeGate 弹窗创建 token，并通过 CHROMEGATE_TOKEN 或 --token-file 传给 MCP host。",
+      hint: "在 ChromeGate 设置 → 外部 Agent 创建 token，并通过 CHROMEGATE_TOKEN 或 --token-file 传给 MCP 垫片。",
     });
   }
   if (!looksLikeToken(plain)) throw new BridgeError(ERROR_CODES.UNAUTHORIZED, "token 无效。");
@@ -188,7 +198,7 @@ export function scopeAllows(record, scope) {
 export function requireScope(record, scope, tool) {
   if (scopeAllows(record, scope)) return;
   throw new BridgeError(ERROR_CODES.SCOPE_DENIED, `token「${record?.name || "?"}」没有 ${scope || "(未声明)"} 权限，不能调用 ${tool}。`, {
-    hint: "在 ChromeGate 弹窗新建一个 scope 更大的 token。page:act 与 page:js 默认关闭。",
+    hint: "在 ChromeGate 设置 → 外部 Agent 新建一个 scope 更大的 token。",
     details: { scope: scope || null, tool },
   });
 }

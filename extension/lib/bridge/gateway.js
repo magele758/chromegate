@@ -1,5 +1,6 @@
 /**
- * 网关生命周期：开关打开且至少有一个有效 token 时保持 connectNative。
+ * SW 侧网关生命周期：agentGatewayEnabled 打开且至少有一个有效 token 时保持 connectNative 长连接；
+ * 设置或 token 变化即同步；每分钟 alarm 兜底（SW 被回收后由 alarm 唤醒重连）。
  */
 
 import { loadSettings } from "../storage.js";
@@ -21,7 +22,6 @@ export function installAgentGateway(bridge) {
   if (installed) return installed;
   const gateway = createNativeGateway({
     bridge,
-    inboxEnabled: async () => (await loadSettings()).agentInboxEnabled === true,
     onStatus: (status) => {
       chrome.storage.session?.set({ [GATEWAY_STATUS_KEY]: status }).catch?.(() => {});
     },
@@ -33,12 +33,11 @@ export function installAgentGateway(bridge) {
       gateway.start();
       const existing = await chrome.alarms.get(GATEWAY_ALARM).catch(() => null);
       if (!existing) await chrome.alarms.create(GATEWAY_ALARM, { periodInMinutes: 1 });
-      gateway.setInbox(settings.agentInboxEnabled === true);
-      return { running: true, inbox: settings.agentInboxEnabled === true };
+      return { running: true };
     }
     gateway.stop();
     await chrome.alarms.clear(GATEWAY_ALARM).catch(() => {});
-    return { running: false, inbox: false };
+    return { running: false };
   }
 
   chrome.alarms.onAlarm.addListener((alarm) => {
@@ -54,24 +53,27 @@ export function installAgentGateway(bridge) {
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (sender?.id !== chrome.runtime.id) return false;
     const type = String(msg?.type || "");
-    if (type === "cg.gateway.status") {
+    if (type === "pl.agentGateway.status") {
       sendResponse({ ok: true, running: gateway.isRunning(), status: gateway.status() });
       return false;
     }
-    if (type === "cg.gateway.reconnect") {
+    if (type === "pl.agentGateway.reconnect") {
       sync()
-        .then((state) => sendResponse({ ok: true, ...state, status: gateway.status() }))
+        .then(() => {
+          gateway.kick();
+          sendResponse({ ok: true, running: gateway.isRunning(), status: gateway.status() });
+        })
         .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
       return true;
     }
-    if (type === "cg.audit.list") {
+    if (type === "pl.agentAudit.list") {
       getAuditLog()
-        .list({ limit: msg.limit || 50 })
+        .list({ limit: msg.limit || 2000 })
         .then((entries) => sendResponse({ ok: true, entries }))
         .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
       return true;
     }
-    if (type === "cg.audit.clear") {
+    if (type === "pl.agentAudit.clear") {
       getAuditLog()
         .clear()
         .then(() => sendResponse({ ok: true }))

@@ -45,10 +45,10 @@ export const EVENT_SCOPES = Object.freeze({
   "dialog.opened": "page:read",
   "job.progress": null,
   "job.done": null,
-  "agent_task.started": null,
-  "agent_task.step": null,
-  "agent_task.approval": null,
-  "agent_task.finished": null,
+  "agent_task.started": "agent:delegate",
+  "agent_task.step": "agent:delegate",
+  "agent_task.approval": "agent:delegate",
+  "agent_task.finished": "agent:delegate",
   "approval.queued": null,
   "approval.resolved": null,
 });
@@ -295,7 +295,7 @@ const pick = (obj, keys) => Object.fromEntries(keys.filter((k) => obj?.[k] !== u
 
 /**
  * 把 chrome.* 事件接到总线。api 缺哪个就跳过哪个（测试里传假对象）。
- * JS 对话框来自 chrome.debugger 的 Page.javascriptDialogOpening：只在已附加调试器的标签上可见。
+ * JS 对话框来自 chrome.debugger 的 Page.javascriptDialogOpening：只在 ChromeGate 已附加调试器的标签上可见。
  */
 export function installEventSources(bus, api = globalThis.chrome, { onAgentTaskEvent = null, approvalKey = "agentApprovalQueue" } = {}) {
   const tabs = api?.tabs;

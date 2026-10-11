@@ -1,8 +1,8 @@
 /**
  * ChromeGate 外部 Agent 网关（本机部分）。
  *
- *   Agent / MCP host ──NDJSON──▶ ~/.chromegate/bridge.sock（0600；Windows 命名管道）
- *                                   │  broker（Chrome 用 connectNative 拉起的 chromegate host）
+ *   Agent / MCP 垫片 ──NDJSON──▶ ~/.chromegate/bridge.sock（0600；Windows 命名管道）
+ *                                   │  broker（Chrome 用 connectNative 拉起的 pagelens-host）
  *                                   ▼
  *                          Native Messaging port ──▶ 扩展 SW：bridge.call(request, { session })
  *
@@ -214,11 +214,6 @@ export function createBroker({ socketPath = defaultSocketPath(), post, log = () 
         const p = pending.get(msg.callId);
         if (!p) return;
         pending.delete(msg.callId);
-        if (p.kind === "local") {
-          clearTimeout(p.timer);
-          p.resolve(msg.response);
-          return;
-        }
         const session = sessions.get(p.sessionId);
         if (session) deliver(session, p.kind, p.clientCallId, msg.response);
         return;
@@ -229,39 +224,9 @@ export function createBroker({ socketPath = defaultSocketPath(), post, log = () 
       }
     },
     sessionCount: () => sessions.size,
-    /** inbox 等本机调用：不经过 socket，仍把 token 原样交给扩展校验。 */
-    localCall({ token, agentName = "inbox", request, timeoutMs = 30_000 } = {}) {
-      const callId = `local${++seq}`;
-      const sessionId = `local-${callId}`;
-      return new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          pending.delete(callId);
-          reject(new Error(`本机调用超时：${request?.tool || "?"}`));
-        }, timeoutMs);
-        pending.set(callId, { sessionId, kind: "local", resolve, reject, timer });
-        try {
-          post({
-            type: "bridge.call",
-            sessionId,
-            callId,
-            token: String(token || ""),
-            agentName: String(agentName || "inbox").slice(0, MAX_AGENT_NAME),
-            request,
-          });
-        } catch (err) {
-          clearTimeout(timer);
-          pending.delete(callId);
-          reject(err);
-        }
-      });
-    },
     async close() {
       for (const s of sessions.values()) s.sock.destroy();
       sessions.clear();
-      for (const p of pending.values()) {
-        clearTimeout(p.timer);
-        p.reject?.(new GatewayUnavailableError(socketPath, "broker 已关闭"));
-      }
       pending.clear();
       if (server) await new Promise((resolve) => server.close(() => resolve()));
       server = null;
@@ -279,8 +244,8 @@ export function createBroker({ socketPath = defaultSocketPath(), post, log = () 
 export class GatewayUnavailableError extends Error {
   constructor(socketPath, cause) {
     super(
-      `ChromeGate 网关未运行（${socketPath}）。请确认：Chrome 已打开；ChromeGate 弹窗已启用网关且至少有一个有效 token；` +
-        `Native Host 已由你本人登记。${cause ? `（${cause}）` : ""}`,
+      `ChromeGate 网关未运行（${socketPath}）。请确认：Chrome 已打开；ChromeGate 设置 → 外部 Agent 已启用网关且至少有一个有效 token；` +
+        `Native Host 已登记（node native/install-native-host.mjs）。${cause ? `（${cause}）` : ""}`,
     );
     this.name = "GatewayUnavailableError";
     this.code = "GATEWAY_UNAVAILABLE";
