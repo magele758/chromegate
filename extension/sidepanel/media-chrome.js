@@ -1,3 +1,5 @@
+import { tabInWindow } from "../lib/window-scope.js";
+import { renderAllowCurrentSite } from "./allow-current-site.js";
 import { sendPrompt } from "./agent-loop.js";
 import { $ } from "./dom.js";
 import { formatDuration, formatTokenCount, hostOf, pushError, renderSkills } from "./messages.js";
@@ -296,10 +298,17 @@ async function startSummarizePage() {
 async function backToVideoTab() {
   const id = state.mediaTab?.id || (state.pack?.video || state.pack?.videoIsPrimary ? state.tab?.id : null) || state.tab?.id;
   if (!id || typeof chrome === "undefined" || !chrome.tabs?.update) return;
-  try { await chrome.tabs.update(id, { active: true }); } catch { /* ignore */ }
+  await activateMediaTab(id);
 }
 
 function toggleMiniPlayback() {}
+
+async function activateMediaTab(tabId) {
+  try {
+    await tabInWindow(tabId, state.windowId);
+    await chrome.tabs.update(tabId, { active: true });
+  } catch { /* Tab closed or moved to another window. */ }
+}
 
 async function toggleVideoPicker() {
   const box = $("media-task-picker");
@@ -313,7 +322,7 @@ async function toggleVideoPicker() {
     list.textContent = "当前环境无法读取标签页。";
     return;
   }
-  const tabs = await chrome.tabs.query({ currentWindow: true });
+  const tabs = await chrome.tabs.query({ windowId: state.windowId });
   const videos = (tabs || []).filter((tab) => tab.url && /youtube\.com|youtu\.be|bilibili\.com|vimeo\.com/.test(tab.url));
   list.innerHTML = "";
   if (!videos.length) {
@@ -349,6 +358,7 @@ function formatStatusError(err) {
 }
 
 function renderContext() {
+  renderAllowCurrentSite($("btn-allow-current-site"), state.tab, state.settings);
   renderTranscribeAction();
   renderComposerChip();
   renderMediaProgress();

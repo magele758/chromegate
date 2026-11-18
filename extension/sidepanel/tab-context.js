@@ -1,3 +1,4 @@
+import { resolveWindowId } from "./session.js";
 import { checkSmartRecall } from "./clippings-ui.js";
 import { $ } from "./dom.js";
 import { isTranscribing, renderContext } from "./media-chrome.js";
@@ -9,9 +10,10 @@ import { syncPackToLibrary } from "../lib/library.js";
 import { loadTabPack } from "../lib/page-pack.js";
 
 async function pickTargetTab() {
-  const [active] = await chrome.tabs.query({ active: true, currentWindow: true });
+  const windowId = await resolveWindowId();
+  const [active] = await chrome.tabs.query({ active: true, windowId });
   if (active && !restrictedUrl(active.url)) return active;
-  const tabs = await chrome.tabs.query({ currentWindow: true });
+  const tabs = await chrome.tabs.query({ windowId });
   return tabs.find((t) => t.url && !restrictedUrl(t.url)) || active || null;
 }
 
@@ -48,7 +50,6 @@ async function refreshTab() {
 
   const revision = ++state.pageRevision;
   state.tab = tab || null;
-  if (Number.isInteger(tab?.windowId) && tab.windowId >= 0) state.windowId = tab.windowId;
   state.interpret = null;
 
   if (keepMedia && tab?.id === state.mediaTab.id && state.mediaPack) {
