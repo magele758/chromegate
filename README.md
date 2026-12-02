@@ -1,3 +1,53 @@
+# ChromeGate — 不用美区账号，60 秒内读懂长文并点回视频时间戳
+
+打开侧栏，60 秒内读懂当前长文或 B 站、YouTube 视频，答案里的时间戳点一下就回到原处。密钥和聊天记录留在你自己的电脑上，不用把网页和字幕来回贴进外部聊天窗口。
+
+## 90 秒快速体验
+
+```bash
+git clone https://github.com/magele758/chromegate.git
+cd chromegate
+```
+
+1. 打开 `chrome://extensions`，打开开发者模式。
+2. 选择「加载已解压的扩展程序」，指向仓库里的 `extension/`。
+3. 按 `Alt+L` 打开侧栏，在设置里填入你自己的 OpenAI 兼容地址和钥匙。
+4. 打开一篇长文，或一条带字幕的 B 站 / YouTube，问「这一页在讲什么」。
+
+仓库自带检查是 `npm install`，然后 `npm test`。没有钥匙时，另开终端运行 `python3 extension/tools/mock_llm.py`，地址填 `http://127.0.0.1:18787/v1`，模型填 `mock-text`，钥匙填 `local`。
+
+## 唯一出口
+
+桥接尖刀：`chromegate`
+
+## 诚实对比（/vs）
+
+| 维度 | 本项目 | 常见替代方案 / 旧工作流 |
+| --- | --- | --- |
+| 中文长文和带字幕视频 | 侧栏直接问，时间戳点一下回到原处，记录留在本机 | 把正文和字幕贴进外部聊天窗口，再自己对时间、对多篇来源 |
+| 钥匙放在谁手里 | 用你自己的接口和钥匙，对话存在本机 | 官方 Gemini 把页面内容放进 Google 账号活动记录 |
+| 已经开通官方助手的地区 | 仍要自己加载扩展并填写钥匙 | 官方 Gemini 登录后就能用，这一项官方更省事 |
+| 只要划词逐句双语 | 可以就选区提问，不是逐句对照阅读器 | 专门的划词翻译扩展更合适 |
+
+## 不适用边界（When Not to Use）
+
+- 不适合只想划词双语阅读、不想自己保管钥匙的人。
+- 不适合想要开箱即用的云端模型、并把钥匙交给侧栏的人。
+- 不适合只想打开 Chrome 官方 Gemini，或只想切换浏览器自带历史开关的人。
+- 不适合 Firefox、Safari，也不适合要扩展在后台替你购物、改密码或登录。
+- Limitations: 本仓已去掉同声传译和配音。视频没有字幕时不会下载音轨，也不能为无字幕长视频生成口播。
+- When not to use: 主任务是边看边听中文配音时，请改用同传工具。下文若仍出现配音或同传安装步骤，不要执行。
+
+## 实机演示与验证
+
+界面稿在仓库里，网页标题和耗时是示意，用来核对侧栏怎么分区：
+
+![侧栏展开：上方视频状态，下方总结当前文章](docs/mockups/sidepanel-redesign/01-expanded.png)
+
+60 秒体验：按上一节克隆并加载 `extension/`，打开一条带字幕的视频，在侧栏问一个具体问题。答案里的时间戳应能点回播放器的那一秒。想先看到本机回包，运行 `python3 extension/tools/mock_llm.py`，再用上面的 mock 地址问当前页。
+
+---
+
 # ChromeGate
 
 本目录从 PageLens（open-chrome-ai）拆出，**只去掉同声传译和音频**，读页、视频字幕总结、Agent 操作网页、标签/书签/历史、会话、剪藏、复盘、Skill、本机 Shell、外部 Agent 网关、公众号与多平台发布、JEV、Automa/COSE、安全层、Langfuse 和侧栏聊天都保留。扩展名 ChromeGate，运行时目录 `~/.chromegate/`，Native Host 名 `com.chromegate.host`。下文若仍写配音、同传、`tools/media_helper.py` 或 ASR/TTS 安装步骤，**不要执行**；以 [docs/SPLIT_REPORT.md](docs/SPLIT_REPORT.md) 为准。视频文稿只走字幕；没有字幕时不会下载音轨。
