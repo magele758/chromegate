@@ -1,6 +1,6 @@
-# 外部 Agent ↔ PageLens 互通规范（协议版本 1）
+# 外部 Agent ↔ ChromeGate 互通规范（协议版本 1）
 
-目标：**外部 Agent 负责任务控制与结果检查，PageLens 只做确定性的浏览器侧执行**（可信点击/复制/粘贴、读取已渲染 HTML、回读校验、截图）。入口不经过扩展内 LLM。
+目标：**外部 Agent 负责任务控制与结果检查，ChromeGate 只做确定性的浏览器侧执行**（可信点击/复制/粘贴、读取已渲染 HTML、回读校验、截图）。入口不经过扩展内 LLM。
 
 实现位置：`extension/lib/bridge/`（协议 `protocol.js`、白名单 `policy.js`、页面函数 `editor-fns.js`、工具 `tools.js`、分发 `index.js`），剪贴板 `extension/lib/clipboard-sw.js`，参考客户端 `tools/pl-bridge.mjs`。
 
@@ -14,7 +14,7 @@
 ## 0. 本机网关（日常 Chrome，per-agent token）
 
 ```
-MCP 客户端 ──stdio──▶ pagelens-host --mcp ──NDJSON──▶ ~/.pagelens/bridge.sock ──▶ pagelens-host（broker）──Native Messaging──▶ 扩展 SW bridge
+MCP 客户端 ──stdio──▶ pagelens-host --mcp ──NDJSON──▶ ~/.chromegate/bridge.sock ──▶ pagelens-host（broker）──Native Messaging──▶ 扩展 SW bridge
 ```
 
 实现：扩展侧 `lib/native-port.js`（`connectNative` 长连接、断线指数退避 1s→60s、每分钟 alarm 唤醒检查）、`lib/bridge/gateway.js`（按设置启停）、`lib/bridge/auth.js` / `token-store.js`（token）、`lib/bridge/audit.js`（持久审计）；本机侧 `native/gateway.mjs`（socket broker 与客户端）、`native/pagelens-host.mjs --mcp`（MCP 垫片）。
@@ -25,7 +25,7 @@ MCP 客户端 ──stdio──▶ pagelens-host --mcp ──NDJSON──▶ ~/.
 2. 侧栏 → 设置 → **外部 Agent**：新建 token（名称、权限预设或勾选 scope、允许的站点、过期时间）。**明文只显示一次**，页面同时给出保存命令。
 3. 保存 token 并生成 MCP 配置：
    ```bash
-   node native/install-native-host.mjs --save-token cursor        # 从 stdin 粘贴 token → ~/.pagelens/agents/cursor.token（0600）
+   node native/install-native-host.mjs --save-token cursor        # 从 stdin 粘贴 token → ~/.chromegate/agents/cursor.token（0600）
    node native/install-native-host.mjs --mcp-config cursor        # 打印 Cursor / Claude Code / Codex 配置
    node native/install-native-host.mjs --mcp-config cursor --write-cursor   # 合并进 ~/.cursor/mcp.json
    ```
@@ -34,21 +34,21 @@ MCP 客户端 ──stdio──▶ pagelens-host --mcp ──NDJSON──▶ ~/.
 MCP 配置（`<node>` 为 node 绝对路径，`<repo>` 为仓库路径；`--mcp-config` 会填好）：
 
 ```json
-{ "mcpServers": { "pagelens": { "command": "<node>",
-  "args": ["<repo>/native/pagelens-host.mjs", "--mcp", "--token-file", "~/.pagelens/agents/cursor.token"] } } }
+{ "mcpServers": { "chromegate": { "command": "<node>",
+  "args": ["<repo>/native/pagelens-host.mjs", "--mcp", "--token-file", "~/.chromegate/agents/cursor.token"] } } }
 ```
 
 ```bash
-claude mcp add --scope user pagelens -- <node> <repo>/native/pagelens-host.mjs --mcp --token-file ~/.pagelens/agents/claude.token
+claude mcp add --scope user chromegate -- <node> <repo>/native/pagelens-host.mjs --mcp --token-file ~/.chromegate/agents/claude.token
 ```
 
 ```toml
-[mcp_servers.pagelens]   # ~/.codex/config.toml
+[mcp_servers.chromegate]   # ~/.codex/config.toml
 command = "<node>"
-args = ["<repo>/native/pagelens-host.mjs", "--mcp", "--token-file", "/home/me/.pagelens/agents/codex.token"]
+args = ["<repo>/native/pagelens-host.mjs", "--mcp", "--token-file", "/home/me/.chromegate/agents/codex.token"]
 ```
 
-token 也可用环境变量 `PAGELENS_TOKEN` 给出；`--agent-name` / `PAGELENS_AGENT_NAME` 设置审计里的显示名；`PAGELENS_SOCKET` 覆盖 socket 路径。不带 token 的 `--mcp` 维持旧行为（只有本机 shell/文件工具，不连网关）。
+token 也可用环境变量 `CHROMEGATE_TOKEN` 给出；`--agent-name` / `CHROMEGATE_AGENT_NAME` 设置审计里的显示名；`CHROMEGATE_SOCKET` 覆盖 socket 路径。不带 token 的 `--mcp` 维持旧行为（只有本机 shell/文件工具，不连网关）。
 
 ### 0.2 token
 
@@ -81,7 +81,7 @@ token 也可用环境变量 `PAGELENS_TOKEN` 给出；`--agent-name` / `PAGELENS
 
 ### 0.3 socket 协议（直连客户端）
 
-路径：`~/.pagelens/bridge.sock`（目录 0700、socket 0600；Windows 为 `\\.\pipe\pagelens-bridge-<用户名>`）。每行一个 JSON：
+路径：`~/.chromegate/bridge.sock`（目录 0700、socket 0600；Windows 为 `\\.\pipe\chromegate-bridge-<用户名>`）。每行一个 JSON：
 
 ```text
 → {"type":"hello","token":"plk_…","agentName":"my-script"}
@@ -104,11 +104,11 @@ token 错误时返回 `{"type":"error","error":{"code":"UNAUTHORIZED",…}}` 并
 | `CONFIRMATION_REQUIRED` | 命中不可逆动作清单，已放入待批准队列；`details.pendingId`、`details.item`（清单项）。**可重试**：用户在侧栏批准后，用完全相同的 `tool` + `args` 重试（同 id 或新 id 均可） |
 | `CONFIRMATION_REJECTED` | 用户在侧栏拒绝了这次调用（只报告一次；再次调用会重新排队）。不要换别的工具绕过 |
 
-网关未运行时，MCP 工具调用返回 `isError` 文本「PageLens 网关未运行…」，说明需要打开 Chrome 并在设置里启用网关。
+网关未运行时，MCP 工具调用返回 `isError` 文本「ChromeGate 网关未运行…」，说明需要打开 Chrome 并在设置里启用网关。
 
 ### 0.5 审计
 
-每次调用（含旧入口，记为 `legacy`）写入 IndexedDB `pagelens-data` 的 `agentAuditLog`，保留最近 2000 条：时间、Agent、工具、origin、参数摘要、成功/错误码、耗时，以及信任字段：`confirmed`（经用户批准后执行）、`irreversible`（命中的清单项 id）、`optOut`（token 免清单而直接执行）。参数摘要不含正文：字符串只记长度（`selector`、`url` 等定位字段保留且截断，URL 去掉 query/hash），疑似密钥的键记为 `[redacted]`。设置页可查看、导出 JSON、清空。
+每次调用（含旧入口，记为 `legacy`）写入 IndexedDB `chromegate-data` 的 `agentAuditLog`，保留最近 2000 条：时间、Agent、工具、origin、参数摘要、成功/错误码、耗时，以及信任字段：`confirmed`（经用户批准后执行）、`irreversible`（命中的清单项 id）、`optOut`（token 免清单而直接执行）。参数摘要不含正文：字符串只记长度（`selector`、`url` 等定位字段保留且截断，URL 去掉 query/hash），疑似密钥的键记为 `[redacted]`。设置页可查看、导出 JSON、清空。
 
 ### 0.6 文件 inbox 带 token
 
