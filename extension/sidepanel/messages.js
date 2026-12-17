@@ -10,6 +10,7 @@ import { bindToolCardState, toolCardOpen } from "./tool-card-state.js";
 import { redactSettingsArgs } from "../lib/agent/settings-tools.js";
 import { injectVideo } from "../lib/chrome.js";
 import { writeClipboardRich } from "../lib/clipboard.js";
+import { auditAnswer, markAuditMisses } from "../lib/citation-audit.js";
 import { highlightQuote } from "../lib/extract.js";
 import { isLangfuseConfigured, sendTraceToLangfuse } from "../lib/langfuse.js";
 import { bindMarkdownLinks, decorateInlines, enhanceMermaid, formatAnswer, splitThinking } from "../lib/markdown.js";
@@ -787,6 +788,11 @@ function fillBotBody(body, text, { mermaid = false } = {}) {
   body.innerHTML = formatAnswer(text);
   decorateInlines(body, { baseUrl: state.pack?.url || state.tab?.url });
   bindMarkdownLinks(body);
+  markAuditMisses(body, auditAnswer({
+    markdown: text,
+    quotes: state.pack?.quotes,
+    cues: state.pack?.captionsCues,
+  }));
   bindAnswerActions(body);
   if (mermaid) enhanceMermaid(body);
 }
@@ -802,6 +808,7 @@ function parseTimestamp(raw) {
 function bindAnswerActions(root) {
   root.querySelectorAll(".ts").forEach((btn) => {
     btn.addEventListener("click", async () => {
+      if (btn.dataset.audit === "miss") return;
       const seconds = parseTimestamp(btn.dataset.t);
       if (seconds == null || !state.tab?.id) return;
       try {
@@ -813,6 +820,7 @@ function bindAnswerActions(root) {
   });
   root.querySelectorAll(".ref").forEach((el) => {
     el.addEventListener("click", async () => {
+      if (el.dataset.audit === "miss") return;
       const idx = Number(el.dataset.q) - 1;
       const quote = state.pack?.quotes?.[idx];
       if (!quote || !state.tab?.id) return;
